@@ -1,0 +1,45 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract my-dictionary-arm64-v1.7.0.zip
+        run: |
+          if [ -f "my-dictionary-arm64-v1.7.0.zip" ]; then
+            unzip -o "my-dictionary-arm64-v1.7.0.zip"
+          else
+            ZIP_FILE=$(find . -maxdepth 3 -name "my-dictionary-arm64-v1.7.0.zip" | head -n 1)
+            [ -n "$ZIP_FILE" ] && unzip -o "$ZIP_FILE"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK platform
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test dictionary and storage engine
+        run: |
+          node tests/run.mjs
+          node tests/native-storage.mjs
+          node tests/native-import.mjs
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyDictionary-arm64-v1.7.0-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
